@@ -1,4 +1,4 @@
-Initial schema
+"""Initial schema
 
 Revision ID: 0001
 Revises:

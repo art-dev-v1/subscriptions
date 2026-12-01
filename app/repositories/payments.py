@@ -1,7 +1,7 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.tables.payments import Payment
@@ -11,6 +11,7 @@ from app.tables.users import User
 PENDING = 'pending'
 PAID = 'paid'
 FAILED = 'failed'
+EXPIRED = 'expired'
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +86,36 @@ class PaymentRepository:
             .order_by(Payment.id.desc())
         )
         return list(result.scalars().all())
+    async def expire_stale_pending(self, older_than_hours: int) -> int:
+        """Помечает брошенные pending-платежи как expired.
+
+        Пользователь мог закрыть окно оплаты, и запись осталась висеть.
+        Возвращает число помеченных платежей.
+        """
+        threshold = datetime.now(UTC) - timedelta(hours=older_than_hours)
+        result = await self._session.execute(
+            select(Payment).where(
+                Payment.status == PENDING,
+                Payment.created_at < threshold,
+            )
+        )
+        payments = list(result.scalars().all())
+        for payment in payments:
+            payment.status = EXPIRED
+        await self._session.flush()
+        return len(payments)
+
+    async def delete_expired(self, older_than_days: int) -> int:
+        """Удаляет expired-платежи старше указанного числа дней."""
+        threshold = datetime.now(UTC) - timedelta(days=older_than_days)
+        result = await self._session.execute(
+            delete(Payment).where(
+                Payment.status == EXPIRED,
+                Payment.created_at < threshold,
+            )
+        )
+        return result.rowcount or 0
+
     async def get_payment_rows(self) -> list[PaymentRow]:
         """Возвращает все платежи с именами и названиями тарифов, новые первыми."""
         result = await self._session.execute(

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     invite_link_ttl_hours: int = 1
     # За сколько часов до конца подписки скрипт напоминает пользователю.
     expiring_notice_hours: int = 24
+    # Через сколько часов брошенный pending-платёж считается истёкшим.
+    pending_ttl_hours: int = 24
+    # Через сколько дней после истечения платёж удаляется из базы.
+    expired_retention_days: int = 30
 
     database_path: Path = BASE_DIR / 'data' / 'subscriptions.db'
     debug: bool = False
